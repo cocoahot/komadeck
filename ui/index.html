@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KomaDeck</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top search header -->
+    <header class="topbar pywebview-drag-region">
+      <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="検索..."
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button id="clearSearchBtn" class="icon-inline-btn hidden" title="クリア" aria-label="検索をクリア">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="header-actions">
+        <button id="organizeBtn" class="icon-btn" title="表示 / 非表示を整理" aria-label="表示 / 非表示を整理">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94"></path>
+            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19"></path>
+            <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path>
+            <line x1="1" y1="1" x2="23" y2="23"></line>
+          </svg>
+        </button>
+        <button id="addBtn" class="icon-btn" title="アイテムを追加" aria-label="アイテムを追加">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+        </button>
+        <button id="settingsBtn" class="icon-btn" title="設定" aria-label="設定">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Category filter bar -->
+    <nav id="categoryBar" class="category-bar hidden" aria-label="ジャンル"></nav>
+
+    <!-- Organize mode banner -->
+    <div id="organizeBanner" class="organize-banner hidden">
+      <span>クリックで表示 / 非表示を切り替え</span>
+      <button id="organizeDoneBtn" type="button" class="done-btn">完了</button>
+    </div>
+
+    <!-- Icon grid -->
+    <main id="gridContainer" class="grid-scroll">
+      <div id="grid" class="icon-grid" role="grid"></div>
+      <div id="emptyState" class="empty-state hidden">
+        <p id="emptyText">該当するアイテムがありません</p>
+      </div>
+    </main>
+
+    <!-- Toast -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- Drop overlay -->
+    <div id="dropOverlay" class="drop-overlay hidden">
+      <div class="drop-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 5v10"></path>
+          <path d="M7 10l5 5 5-5"></path>
+          <path d="M5 19h14"></path>
+        </svg>
+        <span>ドロップして追加</span>
+      </div>
+    </div>
+
+    <!-- Context menu -->
+    <div id="contextMenu" class="context-menu hidden" role="menu">
+      <button data-action="launch" role="menuitem">起動</button>
+      <button data-action="edit" role="menuitem">編集</button>
+      <button data-action="location" role="menuitem">場所を開く</button>
+      <button data-action="reset" role="menuitem">起動回数をリセット</button>
+      <div class="menu-sep"></div>
+      <button data-action="remove" class="danger" role="menuitem">非表示 / 削除</button>
+    </div>
+
+    <!-- Add / Edit modal -->
+    <div id="itemModal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="itemModalTitle">アイテムを追加</h2>
+          <button class="icon-inline-btn" data-close="itemModal" aria-label="閉じる">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        <form id="itemForm" class="modal-body">
+          <input type="hidden" id="editItemId" />
+          <label class="field">
+            <span>種類</span>
+            <select id="itemKind">
+              <option value="app">アプリ (.exe / .lnk)</option>
+              <option value="file">ファイル</option>
+              <option value="folder">フォルダ</option>
+              <option value="url">Webサイト / URL</option>
+              <option value="command">コマンド / スクリプト</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>表示名</span>
+            <input id="itemName" type="text" placeholder="空欄なら自動で設定" />
+          </label>
+          <label class="field">
+            <span>ジャンル（任意）</span>
+            <input id="itemCategory" type="text" list="categorySuggestions" placeholder="例: 開発 / ゲーム / 仕事 / Web" />
+            <datalist id="categorySuggestions">
+              <option value="仕事"></option>
+              <option value="開発"></option>
+              <option value="ゲーム"></option>
+              <option value="ツール"></option>
+              <option value="Web"></option>
+              <option value="メディア"></option>
+              <option value="フォルダ"></option>
+              <option value="その他"></option>
+            </datalist>
+          </label>
+          <label class="field">
+            <span>起動先（パス / URL / コマンド）</span>
+            <div class="input-with-btn">
+              <input id="itemTarget" type="text" placeholder="C:\... または https://..." required />
+              <button type="button" id="browseBtn" class="ghost-btn">参照</button>
+            </div>
+          </label>
+          <label class="field" id="argsField">
+            <span>引数（任意）</span>
+            <input id="itemArgs" type="text" placeholder="--flag など" />
+          </label>
+          <label class="field" id="cwdField">
+            <span>作業フォルダ（任意）</span>
+            <input id="itemCwd" type="text" placeholder="空欄でもOK" />
+          </label>
+          <div class="modal-footer">
+            <button type="button" class="ghost-btn" data-close="itemModal">キャンセル</button>
+            <button type="submit" class="primary-btn">保存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Settings modal -->
+    <div id="settingsModal" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2>設定</h2>
+          <button class="icon-inline-btn" data-close="settingsModal" aria-label="閉じる">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body settings-body">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">起動後に自動で閉じる</div>
+              <div class="setting-desc">アプリやURLを開いた瞬間にランチャーを隠します</div>
+            </div>
+            <input id="cfgCloseOnLaunch" type="checkbox" class="toggle" />
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">外をクリックしたら閉じる</div>
+              <div class="setting-desc">ウィンドウのフォーカスが外れたら隠します</div>
+            </div>
+            <input id="cfgCloseOnBlur" type="checkbox" class="toggle" />
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">グローバルホットキー</div>
+              <div class="setting-desc">いつでも表示 / 非表示を切り替えます（再起動で反映）</div>
+            </div>
+            <span id="cfgHotkeyLabel" class="kbd-badge">Alt + Space</span>
+          </div>
+
+          <div class="section-divider"></div>
+
+          <div class="action-row">
+            <button type="button" id="rescanBtn" class="ghost-btn">PC内のアプリを自動スキャン</button>
+            <button type="button" id="classifyBtn" class="ghost-btn">未分類をジャンル分け</button>
+            <button type="button" id="shortcutBtn" class="ghost-btn">スタートメニューに登録</button>
+          </div>
+
+          <div id="hiddenSection" class="hidden-section hidden">
+            <div class="setting-title">非表示のアイテム</div>
+            <div id="hiddenList" class="hidden-list"></div>
+          </div>
+
+          <div class="section-divider"></div>
+
+          <div class="action-row space-between">
+            <button type="button" id="quitAppBtn" class="danger-ghost-btn">アプリを完全に終了</button>
+            <span class="setting-desc">KomaDeck v1.0.1</span>
+            <button type="button" class="primary-btn" data-close="settingsModal">閉じる</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

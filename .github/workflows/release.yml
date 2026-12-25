@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.1)"
+        required: true
+        default: "v1.0.1"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Generate app icon
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "data" | Out-Null
+          python -c "from pathlib import Path; from icon_extractor import ensure_app_ico; ensure_app_ico(Path('data/komadeck.ico'))"
+
+      - name: Build KomaDeck.exe with PyInstaller
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean KomaDeck.spec
+          Write-Host "=== pythonnet / clr_loader files in dist ==="
+          Get-ChildItem -Path "dist/KomaDeck/_internal" -Recurse -Include "*pythonnet*","*Python.Runtime*","*clr_loader*" | Select-Object FullName, Length
+
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          if (-not $tag) { $tag = "${{ github.ref_name }}" }
+          $ver = $tag.TrimStart("v")
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build Installer EXE
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "release/${{ steps.ver.outputs.tag }}" | Out-Null
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc "/DMyAppVersion=${{ steps.ver.outputs.version }}" "installer/KomaDeck.iss"
+
+      - name: Build Portable ZIP and SHA256SUMS
+        shell: pwsh
+        run: |
+          $outDir = "release/${{ steps.ver.outputs.tag }}"
+          $ver = "${{ steps.ver.outputs.version }}"
+          $stage = "release/_stage/KomaDeck"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "dist/KomaDeck/KomaDeck.exe" "$stage/KomaDeck.exe" -Force
+          Copy-Item "dist/KomaDeck/_internal" "$stage/_internal" -Recurse -Force
+          Copy-Item "installer/LICENSE_TERMS.txt" "$stage/LICENSE_TERMS.txt" -Force
+          Copy-Item "README.md" "$stage/README.md" -Force
+          Compress-Archive -Path $stage -DestinationPath "$outDir/KomaDeck-Portable-$ver.zip" -CompressionLevel Optimal
+          Copy-Item "installer/LICENSE_TERMS.txt" "$outDir/LICENSE_TERMS.txt" -Force
+          Remove-Item "release/_stage" -Recurse -Force
+
+          $hashes = @()
+          foreach ($f in @("KomaDeck-Setup-$ver.exe", "KomaDeck-Portable-$ver.zip", "LICENSE_TERMS.txt")) {
+            $h = (Get-FileHash "$outDir/$f" -Algorithm SHA256).Hash.ToLower()
+            $hashes += "$h  $f"
+          }
+          $hashes | Set-Content -Path "$outDir/SHA256SUMS.txt" -Encoding UTF8
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: KomaDeck-${{ steps.ver.outputs.tag }}
+          path: release/${{ steps.ver.outputs.tag }}/*
+
+      - name: Create GitHub Release
+        uses: softprops/action-github-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: KomaDeck ${{ steps.ver.outputs.tag }}
+          files: release/${{ steps.ver.outputs.tag }}/*
+          generate_release_notes: true

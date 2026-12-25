@@ -1,0 +1,27 @@
+# Python virtual environment & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Build artifacts
+build/
+build_*/
+dist/
+dist_*/
+release/
+release-out/
+*.spec
+!KomaDeck.spec
+
+# Local user data (NEVER commit personal installed app list or icon cache)
+data/
+data_backup_tmp/
+*_tmp.*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
