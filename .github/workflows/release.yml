@@ -95,7 +95,7 @@ jobs:
           path: release/${{ steps.ver.outputs.tag }}/*
 
       - name: Create GitHub Release
-        uses: softprops/action-github-release@v2
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: KomaDeck ${{ steps.ver.outputs.tag }}
