@@ -4,6 +4,7 @@ import ctypes
 from ctypes import wintypes
 import os
 from pathlib import Path
+import platform
 import socket
 import sys
 import threading
@@ -19,6 +20,7 @@ import win32com.client
 import win32con
 import win32gui
 
+from debug_log import init_debug_log, is_debug_enabled, log_debug, log_exception
 from icon_extractor import ensure_app_ico, make_app_icon_image
 from launcher_core import LauncherStore
 
@@ -50,7 +52,7 @@ DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWCP_ROUND = 2
 
 APP_USER_MODEL_ID = "KomaDeck.App"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 DOTNET_48_MIN_RELEASE = 528040
 IMAGE_ICON = 1
 LR_LOADFROMFILE = 0x0010
@@ -83,8 +85,10 @@ def _check_dotnet_48() -> bool:
     """Return True if .NET Framework 4.8 or later is installed."""
     release = _get_dotnet_48_release()
     if release is not None and release >= DOTNET_48_MIN_RELEASE:
+        log_debug(f".NET Framework check: OK (Release={release}, min={DOTNET_48_MIN_RELEASE})")
         return True
     detected = str(release) if release is not None else "未インストール"
+    log_debug(f".NET Framework check: FAILED (Release={detected}, min={DOTNET_48_MIN_RELEASE})")
     _show_error_dialog(
         f"KomaDeck v{APP_VERSION} - .NET Framework 4.8 が必要です",
         ".NET Framework 4.8 以上が検出されませんでした。\n\n"
@@ -114,7 +118,7 @@ def _show_pythonnet_error_dialog(exc: BaseException) -> None:
         "   を押してから再展開してください。\n"
         "2. .NET Framework 4.8 以上がインストールされているか確認してください。\n"
         "   https://dotnet.microsoft.com/download/dotnet-framework/net48\n"
-        "3. 解決しない場合はインストーラー版（KomaDeck-Setup-1.0.1.exe）をお試しください。\n\n"
+        f"3. 解決しない場合はインストーラー版（KomaDeck-Setup-{APP_VERSION}.exe）をお試しください。\n\n"
         f"詳細: {type(exc).__name__}: {exc}",
     )
 
@@ -376,6 +380,7 @@ class LaunchDeckApp:
                 srv.bind((IPC_HOST, IPC_PORT))
                 srv.listen(4)
                 self._ipc_socket = srv
+                log_debug(f"IPC server listening on {IPC_HOST}:{IPC_PORT}")
                 while not self.quitting:
                     try:
                         conn, _ = srv.accept()
@@ -389,8 +394,8 @@ class LaunchDeckApp:
                             self.show_window()
                     finally:
                         conn.close()
-            except OSError:
-                pass
+            except OSError as exc:
+                log_exception(f"IPC server failed on {IPC_HOST}:{IPC_PORT}", exc)
 
         threading.Thread(target=server_loop, daemon=True).start()
 
@@ -398,9 +403,13 @@ class LaunchDeckApp:
         def hotkey_loop() -> None:
             user32 = ctypes.windll.user32
             self._hotkey_thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
-            mods, vk = parse_hotkey(str(self.store.config.get("hotkey", "alt+space")))
+            hotkey_spec = str(self.store.config.get("hotkey", "alt+space"))
+            mods, vk = parse_hotkey(hotkey_spec)
             if not user32.RegisterHotKey(None, HOTKEY_ID, mods, vk):
+                err = ctypes.GetLastError()
+                log_debug(f"Hotkey registration: FAILED (spec={hotkey_spec!r}, mods={mods:#x}, vk={vk:#x}, last_error={err})")
                 return
+            log_debug(f"Hotkey registration: OK (spec={hotkey_spec!r}, mods={mods:#x}, vk={vk:#x})")
             msg = wintypes.MSG()
             try:
                 while not self.quitting:
@@ -533,6 +542,7 @@ class LaunchDeckApp:
         try:
             webview.start(gui="edgechromium", debug=False, icon=str(ICO_PATH))
         except Exception as exc:
+            log_exception("webview.start failed", exc)
             if _is_pythonnet_error(exc):
                 _show_pythonnet_error_dialog(exc)
             else:
@@ -631,14 +641,47 @@ class LauncherAPI:
         self._app.quit_app()
 
 
+def _install_debug_excepthooks() -> None:
+    if not is_debug_enabled():
+        return
+    orig_sys_hook = sys.excepthook
+
+    def _sys_hook(exc_type: Any, exc_value: BaseException, exc_tb: Any) -> None:
+        log_exception("Unhandled exception", exc_value)
+        orig_sys_hook(exc_type, exc_value, exc_tb)
+
+    sys.excepthook = _sys_hook
+
+    orig_thread_hook = threading.excepthook
+
+    def _thread_hook(args: threading.ExceptHookArgs) -> None:
+        if args.exc_value is not None:
+            log_exception(f"Unhandled thread exception ({args.thread.name if args.thread else 'unknown'})", args.exc_value)
+        orig_thread_hook(args)
+
+    threading.excepthook = _thread_hook
+
+
 def main() -> None:
+    init_debug_log(BASE_DIR / "data")
+    _install_debug_excepthooks()
+    log_debug(
+        f"KomaDeck v{APP_VERSION} starting "
+        f"(frozen={getattr(sys, 'frozen', False)}, "
+        f"python={sys.version.splitlines()[0]}, "
+        f"os={platform.platform()}, "
+        f"argv={sys.argv})"
+    )
     if not _check_dotnet_48():
         raise SystemExit(1)
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
     except Exception:
         pass
-    if send_toggle_to_existing_instance():
+    existing = send_toggle_to_existing_instance()
+    log_debug(f"Single-instance check: existing_instance={existing} ({IPC_HOST}:{IPC_PORT})")
+    if existing:
+        log_debug("Sent SHOW signal to existing instance; exiting.")
         return
     start_hidden = "--tray" in sys.argv or "--hidden" in sys.argv
     app = LaunchDeckApp(start_hidden=start_hidden)

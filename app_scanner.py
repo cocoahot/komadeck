@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 from PIL import Image
 
 from auto_classifier import classify_item
+from debug_log import log_debug, log_exception
 from icon_extractor import extract_icon_png
 
 SKIP_STARTMENU_KEYWORDS = (
@@ -206,14 +207,15 @@ def _run_ps_json(script: str, timeout: int = 20) -> list[dict[str, Any]]:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if proc.returncode != 0 or not proc.stdout.strip():
+            log_debug(f"PowerShell scan returned rc={proc.returncode} (stdout_empty={not proc.stdout.strip()})")
             return []
         data = json.loads(proc.stdout)
         if isinstance(data, dict):
             return [data]
         if isinstance(data, list):
             return [x for x in data if isinstance(x, dict)]
-    except Exception:
-        pass
+    except Exception as exc:
+        log_exception("_run_ps_json failed", exc)
     return []
 
 
@@ -264,10 +266,12 @@ def _find_best_store_logo(pkg_dir: Path, rel_path: str) -> Optional[Path]:
 def _extract_store_icon_png(pkg_dir: Path, target_key: str, icons_dir: Path) -> Optional[str]:
     manifest = pkg_dir / "AppxManifest.xml"
     if not manifest.exists():
+        log_debug(f"Store icon extraction failed: missing AppxManifest.xml ({pkg_dir})")
         return None
     try:
         root = ET.parse(manifest).getroot()
-    except Exception:
+    except Exception as exc:
+        log_exception(f"Store icon extraction failed: manifest parse error ({manifest})", exc)
         return None
 
     logo_paths: list[str] = []
@@ -308,6 +312,7 @@ def _extract_store_icon_png(pkg_dir: Path, target_key: str, icons_dir: Path) -> 
                 chosen = cands[0][1]
 
     if not chosen:
+        log_debug(f"Store icon extraction failed: no logo asset found ({pkg_dir}, target={target_key!r})")
         return None
 
     try:
@@ -319,7 +324,8 @@ def _extract_store_icon_png(pkg_dir: Path, target_key: str, icons_dir: Path) -> 
             im.thumbnail((96, 96), Image.Resampling.LANCZOS)
             im.save(out_path, "PNG")
         return str(out_path)
-    except Exception:
+    except Exception as exc:
+        log_exception(f"Store icon extraction failed: save error ({chosen})", exc)
         return None
 
 

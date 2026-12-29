@@ -1,6 +1,6 @@
 # KomaDeck 仕様書
 
-- **バージョン**: 1.0.1
+- **バージョン**: 1.0.2
 - **対象OS**: Windows 10 / 11 (x64)
 - **形態**: デスクトップ常駐アプリ（WebView2 + Python / PyInstaller / Inno Setup）
 
@@ -111,7 +111,7 @@ komadeck/
 │   └── LICENSE_TERMS.txt # 利用規約・免責事項
 ├── dist/KomaDeck/      # PyInstaller ビルド成果物（onedir）
 └── release/
-    └── KomaDeck-Setup-1.0.1.exe  # 配布用インストーラー
+    └── KomaDeck-Setup-1.0.2.exe  # 配布用インストーラー
 ```
 
 ---
@@ -158,6 +158,11 @@ komadeck/
 - 抽出したアイコンを SHA-1 先頭16文字の PNG としてキャッシュ。
 - UI へは `data:image/png;base64,...` で返却。
 
+### 5.4 `data/komadeck-debug.log`（任意・デバッグ時のみ）
+- 起動引数 `--debug` または環境変数 `KOMADECK_DEBUG=1` のときのみ追記出力（通常時は生成しない）。
+- 起動情報（時刻・バージョン・Python・OS）、単一インスタンス判定、.NET Framework チェック、アプリスキャン結果、アイコン抽出失敗、ホットキー登録成否、例外スタックトレースを記録。
+- 起動時に 5MB を超えていた場合は `komadeck-debug.log.old` へリネームして簡易ローテーション。
+
 ---
 
 ## 6. JS API 一覧（`window.pywebview.api`）
@@ -186,7 +191,7 @@ komadeck/
 - **EXEビルド**: PyInstaller (`--onedir --windowed --icon data\komadeck.ico`)
 - **AppUserModelID**: `KomaDeck.App`（タスクバーで独立アプリとして識別）
 - **インストーラー**: Inno Setup 6 (`installer/KomaDeck.iss`)
-  - 出力: `release/KomaDeck-Setup-1.0.1.exe`
+  - 出力: `release/KomaDeck-Setup-1.0.2.exe`
   - インストール先既定: `%LOCALAPPDATA%\Programs\KomaDeck`（管理者権限不要）
   - 個人データ（`data/`）は同梱しない
   - 利用規約・免責事項（`installer/LICENSE_TERMS.txt`）への同意画面あり

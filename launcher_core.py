@@ -18,6 +18,7 @@ from app_scanner import (
     scan_store_app_items,
 )
 from auto_classifier import classify_item
+from debug_log import log_debug, log_exception
 from icon_extractor import extract_icon_png
 
 SKIP_NAME_KEYWORDS = (
@@ -143,6 +144,7 @@ class LauncherStore:
     # ---------- Start Menu Scan ----------
 
     def scan_start_menu(self, extract_icons: bool = True) -> dict[str, Any]:
+        log_debug(f"App scan (startmenu) started (extract_icons={extract_icons})")
         with self._lock:
             new_items = scan_start_menu_items(
                 self.items,
@@ -153,7 +155,9 @@ class LauncherStore:
             self.items.extend(new_items)
             if new_items:
                 self._save_items()
-            return {"ok": True, "added": len(new_items), "total": len(self.items)}
+            result = {"ok": True, "added": len(new_items), "total": len(self.items)}
+            log_debug(f"App scan (startmenu) completed: added={result['added']}, total={result['total']}")
+            return result
 
     def scan_all_apps(
         self,
@@ -162,6 +166,7 @@ class LauncherStore:
         auto_classify: bool = True,
     ) -> dict[str, Any]:
         """Scan Start Menu shortcuts, Microsoft Store apps, and useful standalone EXEs."""
+        log_debug(f"App scan (all) started (extract_icons={extract_icons}, auto_classify={auto_classify})")
         with self._lock:
             snapshot = list(self.items)
 
@@ -195,7 +200,7 @@ class LauncherStore:
             self.items.extend(really_added)
             if really_added:
                 self._save_items()
-            return {
+            result = {
                 "ok": True,
                 "added": len(really_added),
                 "startmenu": len(sm_new),
@@ -203,6 +208,12 @@ class LauncherStore:
                 "exe": len(exe_new),
                 "total": len(self.items),
             }
+            log_debug(
+                f"App scan (all) completed: added={result['added']} "
+                f"(startmenu={result['startmenu']}, store={result['store']}, exe={result['exe']}), "
+                f"total={result['total']}"
+            )
+            return result
 
     def auto_classify_uncategorized(self) -> dict[str, Any]:
         """Assign genres only to items that currently have no category."""
@@ -443,6 +454,7 @@ class LauncherStore:
                 else:
                     os.startfile(expanded)
         except Exception as exc:
+            log_exception(f"launch_item failed (id={item_id}, target={target!r})", exc)
             return {"ok": False, "error": str(exc)}
 
         with self._lock:
@@ -470,4 +482,5 @@ class LauncherStore:
                 return {"ok": False, "error": "ローカルパスではありません。"}
             return {"ok": True}
         except Exception as exc:
+            log_exception(f"open_item_location failed (id={item_id}, target={target!r})", exc)
             return {"ok": False, "error": str(exc)}

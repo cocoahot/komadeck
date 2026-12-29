@@ -13,6 +13,8 @@ import win32con
 import win32gui
 import win32ui
 
+from debug_log import log_debug, log_exception
+
 user32 = ctypes.windll.user32
 shell32 = ctypes.windll.shell32
 
@@ -302,15 +304,18 @@ def extract_icon_png(
             img = _extract_shell_icon(expanded, is_dir=os.path.isdir(expanded), size=size)
 
     if img is None:
+        log_debug(f"Icon extraction failed: no image extracted (target={target_path!r}, source_lnk={source_lnk!r})")
         return None
 
     try:
         # Trim empty canvas if completely blank
         if img.getchannel("A").getextrema() == (0, 0):
+            log_debug(f"Icon extraction failed: blank alpha image (target={target_path!r}, source_lnk={source_lnk!r})")
             return None
         img.save(out_path, "PNG")
         return str(out_path)
-    except Exception:
+    except Exception as exc:
+        log_exception(f"Icon extraction failed: save error (target={target_path!r}, out={out_path})", exc)
         return None
 
 
